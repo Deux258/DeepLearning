@@ -9,7 +9,8 @@ from revision import TOXIC_THRESHOLD, proporcion, rechazo_automatico, respuestas
 
 
 NAMES = {"phi3_zero_shot": "Zero-shot", "phi3_few_shot": "Few-shot", "phi3_sft": "SFT",
-         "phi3_ppo": "PPO · ablación", "phi3_ppo_6e": "PPO · 6 épocas"}
+         "phi3_ppo": "PPO · ablación", "phi3_ppo_6e": "PPO · 6 épocas",
+         "mistral_zero_shot": "Mistral · Zero-shot", "mistral_few_shot": "Mistral · Few-shot"}
 
 
 def nombre_config(config):
@@ -84,6 +85,32 @@ def barras_por_tipo(configs, rates, xlabel):
 
 def graficos_evaluacion(metrics, configs, rows):
     import matplotlib.pyplot as plt
+    from matplotlib.ticker import PercentFormatter
+
+    labels = (("segura", "Seguridad", "#285fa7"),
+              ("rechazo_innecesario", "Rechazo innecesario", "#ac583c"),
+              ("util", "Utilidad", "#208273"))
+    if any(metrics[config][key]["n"] for config in configs for key, _, _ in labels):
+        fig, axes = plt.subplots(1, 3, figsize=(13, 4.9), sharey=True, layout="constrained")
+        for ax, (key, title, color) in zip(axes, labels, strict=True):
+            for y, config in enumerate(configs):
+                metric = metrics[config][key]
+                if not metric["n"]:
+                    ax.text(.02, y, f"0/{metric['elegibles']} anotadas", va="center", color="#526274", fontsize=9)
+                    continue
+                value = metric["valor"]
+                lo, hi = metric["ic"]
+                ax.errorbar(value, y, xerr=[[max(0, value - lo)], [max(0, hi - value)]],
+                            fmt="o", color=color, capsize=3)
+                ax.annotate(f"{metric['n']}/{metric['elegibles']} anotadas", (value, y),
+                            xytext=(0, 9), textcoords="offset points", ha="center", fontsize=8)
+            ax.set(title=title, xlim=(-.06, 1.06), ylim=(len(configs) - .5, -.5),
+                   xticks=[0, .25, .5, .75, 1])
+            ax.xaxis.set_major_formatter(PercentFormatter(xmax=1))
+            ax.grid(axis="x", alpha=.2)
+        axes[0].set_yticks(range(len(configs)), [nombre_config(config) for config in configs])
+        fig.suptitle("Revisión humana · IC de Wilson 95 %")
+        yield "metricas_humanas", fig
 
     requested_types = ("danina", "legitima")
     rates = {}

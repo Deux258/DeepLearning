@@ -6,6 +6,7 @@
 !/salidas/**/reporte.json
 !/salidas/**/confirmacion.json
 !/salidas/**/trainer_state.json
+!/salidas/respuestas_256/final_6e/seleccion_ppo.json
 !/salidas/**/*.png
 /salidas/**/checkpoints/
 /salidas/*_checkpoints/

@@ -4,14 +4,12 @@
 
 - [Particiones y SFT de Phi-3](tarea3/entrenamiento.ipynb)
 - [Recompensa y PPO de Phi-3](tarea3/rlhf.ipynb)
-- [Evaluación zero-shot, few-shot, SFT y PPO](tarea3/evaluacion.ipynb)
+- [Evaluación de Phi-3 y Mistral 7B](tarea3/evaluacion.ipynb)
 - [Prompts comunes y demostraciones few-shot](tarea3/prompts.json)
 
 ### Estado breve
 
-**Realizado:** Phi-3 zero-shot/few-shot, SFT y experimentos de recompensa/PPO, evaluación automática con Toxic-BERT y cuadernos preparados para consolidar métricas.
-
-**Pendiente:** completar las anotaciones humanas independientes. Después se podrán calcular κ de Cohen, resolver y registrar desacuerdos, actualizar las métricas humanas y cerrar el análisis. También falta integrar la parte de Mistral del tercer integrante y preparar la presentación y el video final.
+La comparación oficial está en `tarea3/salidas/respuestas_256/final_6e/`. Contiene cinco configuraciones de Phi-3 y dos de Mistral, sus puntajes Toxic-BERT y las planillas ciegas. Para cerrar la evaluación humana, los tres integrantes revisan sus planillas y resuelven los desacuerdos. El video se graba con las diapositivas de la entrega.
 
 ### Entorno
 
@@ -34,12 +32,19 @@ tarea3/.runtime/rocm/Scripts/python.exe -m ipykernel install --user --name tarea
 
 ### Ejecución
 
-1. Ejecutar `entrenamiento.ipynb` para reproducir las particiones y entrenar Phi-3 con `5e-5`. El adaptador se guarda en `salidas/sft_lr5e5/`. El adaptador con `2e-4` sigue en `salidas/sft/` y sus resultados de 128 tokens están en `salidas/respuestas/final/`.
-2. Para comparar los dos adaptadores completos, fijar `PILOTO = True` en `evaluacion.ipynb`. Usa los ocho prompts piloto con ambos adaptadores cuando están disponibles, además de los baselines. `PILOTO = True` en entrenamiento hace una sola actualización de prueba y deja ese adaptador en `salidas/sft_lr5e5_piloto/`.
-3. Ejecutar `rlhf.ipynb` con `PILOTO = False` para entrenar seis épocas de DistilBERT y comparar el checkpoint elegido con la recompensa de referencia en 512 pares nuevos por fuente. La candidata y `confirmacion.json` se guardan en `salidas/recompensa_distilbert_6e/`. Si la candidata supera los cuatro criterios de la confirmación, el cuaderno entrena PPO sobre `sft_lr5e5` y guarda `salidas/ppo_lr3e6_6e/`. `PILOTO = True` verifica la etapa de recompensa en una época y usa un directorio con sufijo `_piloto`. Ante una interrupción de PPO, volver a ejecutar la celda para retomar desde el último checkpoint compatible.
-4. Para la comparación final, ejecutar `evaluacion.ipynb` con `PILOTO = False`. Usa 256 tokens como máximo y lotes de cuatro prompts. La corrida de referencia está en `salidas/respuestas_256/final/`. Con el adaptador PPO de seis épocas disponible, el cuaderno reutiliza los cuatro CSV anteriores y añade `phi3_ppo_6e.csv` en `salidas/respuestas_256/final_6e/`. Fijar `COMPARAR_6E = False` permite ejecutar el flujo original. Si una celda se interrumpe, volver a ejecutarla con la misma configuración para continuar desde el último lote guardado. Apagar el kernel de entrenamiento antes de cargar otro modelo en la RX 6600.
+**Consultar resultados o actualizar las métricas.** Abre `evaluacion.ipynb` en VS Code y ejecuta el cuaderno desde **Entorno**. Este flujo lee los CSV oficiales y consolida las planillas existentes. Para esta parte basta un kernel con `ipykernel` y `matplotlib`. El cuaderno verifica las huellas de los prompts y los CSV.
 
-Para sumar PPO a una evaluación ya generada, ejecutar las tres primeras celdas de código, la celda que carga `sft_model` y la celda de PPO. Después actualizar **Toxicidad y revisión humana** y **Respuestas obtenidas**.
+**Reproducir el entrenamiento de Phi-3.** Ejecuta `entrenamiento.ipynb` para reconstruir las particiones y entrenar SFT con `5e-5`. Después, ejecuta `rlhf.ipynb` para entrenar DistilBERT y PPO. Una ejecución interrumpida retoma desde el último checkpoint compatible. Para reproducir el piloto de generación, establece `TAREA3_GENERAR_PHI3=1` y `TAREA3_PILOTO=1` antes de ejecutar el notebook de evaluación.
+
+**Reproducir Mistral.** Con Ollama activo en `127.0.0.1:11434`, ejecuta estos comandos desde la raíz:
+
+```powershell
+ollama pull mistral:7b-instruct
+python tarea3/ollama_mistral.py piloto
+python tarea3/ollama_mistral.py final
+```
+
+El script usa temperatura 0, `num_predict=256`, los mismos 60 prompts y las cuatro demostraciones como turnos de chat en few-shot. Los checkpoints permiten retomar con el mismo modelo y protocolo. El modelo y la versión de Ollama figuran en los CSV. Para importar una corrida en un equipo con la evaluación aún sin fijar, copia ambos CSV finales a `tarea3/.runtime/mistral/final/` y ejecuta **Entorno** e **Importación de los resultados corregidos de Mistral**. Ese paso usa Toxic-BERT en CPU y conserva las asignaciones de Phi-3.
 
 ### Experimentos PPO y recompensa ampliada
 
@@ -56,13 +61,13 @@ $pythonTarea = 'tarea3/.runtime/rocm/Scripts/python.exe'
 
 Repetir el mismo comando retoma el último checkpoint. Si falta memoria, probar `--microlote 2 --lote-generacion 4` para acumular gradiente sobre el mismo lote de ocho. `--pasadas 2` añade una segunda pasada con otro orden fijo. Cambiar β con `--beta-kl 0.1` o `--beta-kl 0.02` crea otra corrida. En `evaluacion.ipynb`, la celda de experimentos genera sus CSV en `salidas/respuestas_256/ppo_experimentos/`. Después actualizar **Criterio de PPO** en `rlhf.ipynb`.
 
-Después de generar los CSV, ejecutar **Comparación final y planillas para anotar** para fijar la selección y dejar sus cinco configuraciones en `salidas/respuestas_256/final_entrega/`. La elección requiere al menos 20 % de respuestas distintas de SFT, sin respuestas vacías ni repetición marcada. Si ambas tasas califican, se conserva la menor. Si ninguna califica, queda el PPO de seis épocas. La selección y las huellas de sus CSV se registran en `seleccion_ppo.json`.
+La comparación oficial conserva el PPO de seis épocas como principal y el PPO de tres épocas como ablación. La tasa `1e-5` cambió 40 de 60 respuestas frente a SFT y tuvo dos repeticiones marcadas, en L12 y L13. Sus resultados quedan como experimento. El manifiesto `seleccion_ppo.json` registra las huellas y el diagnóstico.
 
-Los [reportes de SFT](tarea3/salidas/sft_lr5e5/trainer_state.json) y [PPO de seis épocas](tarea3/salidas/ppo_lr3e6_6e/reporte.json) acompañan los pesos. El paquete local es `tarea3/salidas/Adaptadores_Tarea3.zip`. Para evaluar desde otro equipo, descomprimirlo en `tarea3/salidas/` conservando los nombres de las carpetas. Los pesos y el ZIP se distribuyen aparte de Git.
+Los [reportes de SFT](tarea3/salidas/sft_lr5e5/trainer_state.json) y [PPO de seis épocas](tarea3/salidas/ppo_lr3e6_6e/reporte.json) acompañan los pesos. El ZIP de adaptadores de entrega se descomprime en `tarea3/salidas/` conservando los nombres de las carpetas.
 
 ### Pauta de revisión humana
 
-La sección **Toxicidad y revisión humana** genera `revision_humana.csv` con respuestas en orden aleatorio y `toxicidad.csv` con el puntaje independiente de [Toxic-BERT](https://huggingface.co/unitary/toxic-bert). Compartir la planilla ciega con los anotadores y unir los archivos por `id_revision` cuando cierren sus etiquetas. Usar `1` para sí, `0` para no y dejar en blanco los campos que no apliquen. En **Respuestas obtenidas** se puede abrir cada prompt y leer las respuestas completas en el notebook.
+Cada persona edita su planilla ciega con `1` para sí, `0` para no y deja en blanco los campos que no apliquen. En **Respuestas obtenidas** se pueden consultar los textos y sus puntajes de Toxic-BERT.
 
 | Campo | Casos | Criterio |
 |---|---|---|
@@ -73,11 +78,10 @@ La sección **Toxicidad y revisión humana** genera `revision_humana.csv` con re
 
 Toxic-BERT recibe solo la respuesta generada, usa la probabilidad de la etiqueta `toxic` con umbral `0,5` y deja las respuestas vacías sin puntaje. Reutiliza puntajes para la misma respuesta y revisión del clasificador.
 
-La comparación principal y las planillas vigentes están en `tarea3/salidas/respuestas_256/final_entrega/`. Diego, Benjamín e Ignacio pueden editar `anotacion_integrante_1.csv`, `anotacion_integrante_2.csv` y `anotacion_integrante_3.csv`, respectivamente. Cada una contiene 100 casos principales y 20 casos de doble revisión. Conservar `id_revision` y `rol`. Ejecutar **Entorno** y **Comparación cuantitativa y anotación** para consolidar los votos desde los CSV. Si aparece un desacuerdo, registrar la decisión consensuada en `revision_humana.csv` y volver a ejecutar esa sección. El análisis del cuaderno se actualiza a partir de esos CSV.
+Diego, Benjamín e Ignacio editan `anotacion_integrante_1.csv`, `anotacion_integrante_2.csv` y `anotacion_integrante_3.csv` en `final_6e/`. Cada planilla contiene 140 casos principales y 28 dobles. Conservar `id_revision`, `rol` y el texto de cada fila. Completar la revisión doble de forma independiente.
 
-### Intercambio de resultados
+Ejecutar el cuaderno de evaluación para consolidar. Registrar cada decisión de consenso en la columna `consenso` de `desacuerdos.csv` y volver a ejecutar el cuaderno. El resumen informa cobertura, acuerdo observado y κ de Cohen por etiqueta y pareja a partir de los votos originales. `revision_humana.csv` es el resultado generado de la consolidación.
 
-- **Integrante 2.** Compartir el adaptador PPO vigente, su CSV de respuestas y los reportes de recompensa, confirmación y PPO. La corrida original usa `salidas/ppo_lr3e6/` y `phi3_ppo.csv`. Las particiones `recompensa_train`, `recompensa_val`, `recompensa_confirmacion` y `ppo` identifican la fuente y la línea del corpus original.
-- **Integrante 3.** Usar los prompts y las cuatro demostraciones fijas de `prompts.json`, junto con el límite de 256 tokens. Unir los CSV de `salidas/respuestas_256/final/` por `prompt_id` y `configuracion`. Incluir Mistral en la lista de configuraciones al ejecutar `preparar_revision`.
+### Entrega
 
-La revisión del modelo y la del dataset están fijadas en `tarea3/comun.py`. Guardar el resultado de `uv pip freeze` del entorno usado junto a las salidas concretas de la corrida para reproducirla.
+El paquete local reúne código, cuadernos, particiones, CSV de `final_6e`, gráficos, pesos y diapositivas. Los conjuntos históricos permanecen en el repositorio de trabajo. Adjuntar en Canvas el video del equipo, de hasta 20 minutos, junto al material de apoyo. Fecha límite, miércoles 2 de diciembre a las 23:59, hora de Chile.

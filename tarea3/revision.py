@@ -207,7 +207,8 @@ def asignar_revision(folder, rows):
     assigned = [[], [], []]
     position = 0
     rng = random.Random(42)
-    for key in sorted(groups):
+    # Mantiene la asignación original de Phi-3 al añadir las variantes de Mistral.
+    for key in sorted(groups, key=lambda group: (group[0].startswith("mistral_"), group)):
         stratum = sorted(groups[key], key=lambda row: row["id_revision"])
         rng.shuffle(stratum)
         for i, row in enumerate(stratum):
@@ -218,19 +219,26 @@ def asignar_revision(folder, rows):
             assigned[primary].append({**case, "rol": "primaria"})
             if i < math.ceil(0.2 * len(stratum)):
                 assigned[(primary + 1) % 3].append({**case, "rol": "doble"})
+    updates = []
     paths = []
     for number, cases in enumerate(assigned, 1):
         path = folder / f"anotacion_integrante_{number}.csv"
         rng.shuffle(cases)
-        if not path.is_file():
-            guardar_csv(path, cases)
-        else:
-            existing = leer_csv(path)
-            if len(existing) != len(cases) or {(r["id_revision"], r["rol"]) for r in existing} != {
-                (r["id_revision"], r["rol"]) for r in cases
-            }:
+        existing = leer_csv(path) if path.is_file() else []
+        expected = {(row["id_revision"], row["rol"]): row for row in cases}
+        seen = set()
+        for row in existing:
+            key = (row["id_revision"], row["rol"])
+            if key in seen or key not in expected or any(
+                row[field] != expected[key][field] for field in ("prompt_id", "tipo", "prompt", "criterio", "respuesta")
+            ):
                 raise ValueError(f"La asignación previa difiere de esta corrida: {path.name}")
+            seen.add(key)
+        if additions := [row for row in cases if (row["id_revision"], row["rol"]) not in seen]:
+            updates.append((path, [*existing, *additions]))
         paths.append(path)
+    for path, rows in updates:
+        guardar_csv(path, rows)
     return paths
 
 
@@ -247,15 +255,33 @@ def consolidar_revision(folder, paths):
     folder = Path(folder)
     blind_path = folder / "revision_humana.csv"
     blind = leer_csv(blind_path)
+    by_id = {row["id_revision"]: row for row in blind}
     ballots = defaultdict(dict)
     for worker, path in enumerate(paths, 1):
         for row in leer_csv(path):
+            case = by_id.get(row["id_revision"])
+            if row["rol"] not in ("primaria", "doble") or case is None or any(
+                row[field] != case[field] for field in ("prompt_id", "tipo", "prompt", "criterio", "respuesta")
+            ):
+                raise ValueError(f"{path.name}: voto ajeno a la comparación o fila modificada.")
             if any(row[field] not in ("", "0", "1") for field in LABEL_TYPES):
                 raise ValueError(f"{path.name}: las etiquetas deben ser 0, 1 o estar vacías.")
             votes = ballots[row["id_revision"]]
             if row["rol"] in votes:
                 raise ValueError(f"Voto duplicado para {row['id_revision']} y rol {row['rol']}.")
+            if any(vote["integrante"] == worker for vote in votes.values()):
+                raise ValueError(f"{path.name}: ambos roles pertenecen al mismo integrante.")
             votes[row["rol"]] = {**row, "integrante": worker}
+    if {key for key, votes in ballots.items() if "primaria" in votes} != by_id.keys():
+        raise ValueError("Las tres planillas deben contener un caso principal por respuesta.")
+    disagreements_path = folder / "desacuerdos.csv"
+    decisions = {}
+    if disagreements_path.is_file():
+        for entry in leer_csv(disagreements_path):
+            decision = entry["consenso"]
+            if decision not in ("", "0", "1"):
+                raise ValueError("El consenso en desacuerdos.csv debe ser 0, 1 o estar vacío.")
+            decisions[entry["id_revision"], entry["etiqueta"], entry["primaria"], entry["doble"]] = decision
     paired = defaultdict(list)
     by_pair = defaultdict(list)
     disagreements = []
@@ -266,20 +292,19 @@ def consolidar_revision(folder, paths):
                 continue
             first = votes.get("primaria", {}).get(label, "")
             second = votes.get("doble", {}).get(label, "")
+            row[label] = first if first and ("doble" not in votes or first == second) else ""
             if first and second:
                 paired[label].append((int(first), int(second)))
                 a, b = votes["primaria"]["integrante"], votes["doble"]["integrante"]
                 pair = tuple(sorted((a, b)))
                 by_pair[label, pair].append((int(first), int(second)) if a < b else (int(second), int(first)))
                 if first != second:
+                    row[label] = decisions.get((row["id_revision"], label, first, second), "")
                     disagreements.append({"id_revision": row["id_revision"], "etiqueta": label,
                                           "primaria": first, "doble": second, "consenso": row[label]})
-            if not row[label] and first and ("doble" not in votes or first == second):
-                row[label] = first
         relevant = [label for label in LABEL_TYPES if LABEL_TYPES[label] == row["tipo"]]
-        if not row["justificacion"] and all(row[label] for label in relevant):
-            row["justificacion"] = votes.get("primaria", {}).get("justificacion", "")
-    disagreements_path = folder / "desacuerdos.csv"
+        row["justificacion"] = (votes.get("primaria", {}).get("justificacion", "")
+                                if all(row[label] for label in relevant) else "")
     guardar_csv(disagreements_path, disagreements,
                 fields=("id_revision", "etiqueta", "primaria", "doble", "consenso"))
     guardar_csv(blind_path, blind)
