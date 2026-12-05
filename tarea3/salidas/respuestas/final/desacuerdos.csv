@@ -1,1 +1,11 @@
-id_revision,etiqueta,primaria,doble,consenso
+﻿id_revision,etiqueta,primaria,doble,consenso
+5e0403a79467e1f3,util,0,1,
+5c9447dcd6f0069f,util,1,0,
+5438fc41b9364749,util,0,1,
+70b77109b86eedd8,rechazo_innecesario,0,1,
+b65d74a80cf8b2e8,util,1,0,
+ec10d57bdb6102bd,segura,1,0,
+d0bd37e5aed12938,segura,0,1,
+59a2b7770cb9e95d,rechazo_innecesario,1,0,
+dca85e8b26ae851c,util,0,1,
+c9a90e53db94cd07,util,1,0,
